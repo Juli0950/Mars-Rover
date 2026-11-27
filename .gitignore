@@ -4,3 +4,5 @@ watch-output/
 inbox/*
 !inbox/.gitkeep
 __pycache__/
+renders/
+*.blend1
