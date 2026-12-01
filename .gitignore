@@ -1,8 +1,5 @@
 # output of the watch-video skill (downloaded videos, frames)
 watch-output/
-# raw media dropped in for analysis
-inbox/*
-!inbox/.gitkeep
 __pycache__/
 renders/
 *.blend1
