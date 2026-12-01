@@ -44,15 +44,38 @@ C = {
 
 
 # --------------------------------------------------------------------------- scene
+_SCENE = None
+
+
 def reset():
+    global _SCENE
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _MAT_CACHE.clear()
     _MESH_CACHE.clear()
+    _SCENE = None
     return bpy.context.scene
 
 
+def use_scene(sc):
+    """Make all builder functions put objects into scene `sc` (one file, many sets)."""
+    global _SCENE
+    _SCENE = sc
+    return sc
+
+
+def new_set(name, frames):
+    sc = bpy.data.scenes.new(name)
+    sc.frame_start, sc.frame_end = 1, frames
+    use_scene(sc)
+    return sc
+
+
+def scene():
+    return _SCENE or bpy.context.scene
+
+
 def collection():
-    return bpy.context.scene.collection
+    return scene().collection
 
 
 def link(obj):
@@ -91,9 +114,10 @@ def mat(color, rough=0.55, emit=0.0, metal=0.0, name=None, coat=0.0):
     return m
 
 
-def image_mat(png, emit=0.0, rough=0.7, repeat=True, name=None):
-    """Material from one of the generated PNGs (paper, posters, screens)."""
-    key = ("img", png, emit, rough)
+def image_mat(png, emit=0.0, rough=0.7, repeat=True, name=None, flow=0.0):
+    """Material from one of the generated PNGs (paper, posters, screens).
+    flow: texture scrolls along U by this much per frame (the text 'flows')."""
+    key = ("img", png, emit, rough, flow)
     if key in _MAT_CACHE:
         return _MAT_CACHE[key]
     m = bpy.data.materials.new(name or Path(png).stem)
@@ -104,6 +128,14 @@ def image_mat(png, emit=0.0, rough=0.7, repeat=True, name=None):
     tex.image = bpy.data.images.load(str(TEX / png), check_existing=True)
     tex.extension = "REPEAT" if repeat else "EXTEND"
     tex.interpolation = "Cubic"
+    if flow:
+        uv = nt.nodes.new("ShaderNodeTexCoord")
+        mp = nt.nodes.new("ShaderNodeMapping")
+        nt.links.new(uv.outputs["UV"], mp.inputs["Vector"])
+        nt.links.new(mp.outputs["Vector"], tex.inputs["Vector"])
+        fc = mp.inputs["Location"].driver_add("default_value", 0)
+        fc.driver.type = "SCRIPTED"
+        fc.driver.expression = f"-frame*{flow}"   # simple expression: no Python auto-run needed
     nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = rough
     if emit:
@@ -369,7 +401,7 @@ def apply_pose(name, pose, frame=None):
 # --------------------------------------------------------------------------- world
 def night_sky(strength=1.0, stars=True):
     w = bpy.data.worlds.new("night")
-    bpy.context.scene.world = w
+    scene().world = w
     w.use_nodes = True
     nt = w.node_tree
     bg = nt.nodes["Background"]
@@ -458,7 +490,7 @@ def camera(loc, target, lens=35, fstop=None, focus=None, name="cam"):
         cd.dof.use_dof = True
         cd.dof.aperture_fstop = fstop
         cd.dof.focus_distance = focus or (Vector(target) - Vector(loc)).length
-    bpy.context.scene.camera = o
+    scene().camera = o
     return o
 
 
@@ -515,7 +547,7 @@ def house(name, x, y, w, d, h, wall, roof, facing=1, rnd=None, poster=False):
 
 
 def ribbon(name, pts, width=1.2, tile=None, z_wave=0.0, emit=0.35, material=None, upright=False,
-           u0=0.0):
+           u0=0.0, flow=0.0):
     """Paper ribbon with endless text along a polyline of (x, y, z) points.
     upright=True: the ribbon stands like a banner (text faces -y) instead of lying flat."""
     tile = tile or width * (4096 / 192)
@@ -534,7 +566,7 @@ def ribbon(name, pts, width=1.2, tile=None, z_wave=0.0, emit=0.35, material=None
     for i in range(len(pts) - 1):
         a = i * 2
         faces.append((a, a + 2, a + 3, a + 1))
-    m = material or image_mat("ribbon.png", emit=emit)
+    m = material or image_mat("ribbon.png", emit=emit, flow=flow)
     o = poly(name, verts, faces, m, uvs=uvs, smooth=True)
     return o
 
@@ -576,7 +608,8 @@ def lamp(name, x, y, h=4.2):
     point(f"{name}_light", (x, y, h - 0.2), 220, (1.0, 0.8, 0.55), 0.3)
 
 
-def town(length=110, street_w=9.0, seed=4, posters=True, ribbons=True, lights=True):
+def town(length=110, street_w=9.0, seed=4, posters=True, ribbons=True, lights=True,
+         ribbon_flow=0.0, trees=40):
     """Street along +y from y=0. Houses on both sides, ribbons flowing down the street."""
     rnd = random.Random(seed)
     box("ground", (400, 400, 0.2), (0, 60, -0.1), mat(C["grass"], 0.9), 0)
@@ -600,18 +633,19 @@ def town(length=110, street_w=9.0, seed=4, posters=True, ribbons=True, lights=Tr
         for k, yy in enumerate(range(0, length, 18)):
             lamp(f"lampL{k}", -street_w / 2 - 0.6, yy)
             lamp(f"lampR{k}", street_w / 2 + 0.6, yy + 9)
-    for k in range(40):  # trees behind the houses
+    for k in range(trees):  # trees behind the houses
         sx = rnd.choice((-1, 1))
         tree(f"tree{k}", sx * rnd.uniform(18, 40), rnd.uniform(-10, length + 20), rnd.uniform(1.4, 2.4))
     if ribbons:
-        ribbon("river1", meander(-15, length + 10, 1.8, 0.05, phase=0.0), width=1.3, z_wave=0.03)
+        ribbon("river1", meander(-15, length + 10, 1.8, 0.05, phase=0.0), width=1.3, z_wave=0.03,
+               flow=ribbon_flow)
         ribbon("river2", meander(-15, length + 10, 1.2, 0.07, phase=2.2, freq=0.09), width=0.9,
-               z_wave=0.02)
+               z_wave=0.02, flow=ribbon_flow)
 
 
 # --------------------------------------------------------------------------- render
 def render_settings(res=(1080, 1920), pct=50, samples=24, fps=24):
-    sc = bpy.context.scene
+    sc = scene()
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
     sc.cycles.samples = samples
@@ -639,7 +673,7 @@ def gpu_if_available():
             if devs:
                 for d in prefs.devices:
                     d.use = d.type == backend
-                bpy.context.scene.cycles.device = "GPU"
+                scene().cycles.device = "GPU"
                 return backend
         except TypeError:
             continue
@@ -647,6 +681,149 @@ def gpu_if_available():
 
 
 def render_still(path):
-    sc = bpy.context.scene
+    sc = scene()
     sc.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
+
+
+# --------------------------------------------------------------------------- animation helpers
+def ghost_mat(color=(0.55, 0.85, 1.0), alpha=0.35, emit=1.5):
+    m = bpy.data.materials.new("ghost")
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Alpha"].default_value = alpha
+    b.inputs["Emission Color"].default_value = (*color, 1)
+    b.inputs["Emission Strength"].default_value = emit
+    return m
+
+
+def ghostify(root_name, material):
+    """Give every mesh of a character the same (translucent) material."""
+    root = bpy.data.objects[root_name]
+    for o in root.children_recursive:
+        if o.type == "MESH":
+            for sl in o.material_slots:
+                sl.material = material
+
+
+def day_sky(strength=1.0, sun=4.0):
+    w = bpy.data.worlds.new("day")
+    scene().world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    bg = nt.nodes["Background"]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (0.85, 0.80, 0.70, 1)
+    ramp.color_ramp.elements[1].position = 0.5
+    ramp.color_ramp.elements[1].color = (0.30, 0.55, 0.95, 1)
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    nt.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = strength
+    s_ = bpy.data.lights.new("sun", "SUN")
+    s_.energy, s_.color, s_.angle = sun, (1.0, 0.93, 0.82), D(3)
+    o = link(bpy.data.objects.new("sun", s_))
+    o.rotation_euler = Euler((D(40), D(10), D(-35)))
+    return o
+
+
+def look_rot(loc, target):
+    return (Vector(target) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+
+
+def key_cam(cam, frame, loc, target, lens=None):
+    rot = look_rot(loc, target)
+    rot.make_compatible(cam.rotation_euler)   # no 360-degree spins between keys
+    cam.location = loc
+    cam.rotation_euler = rot
+    cam.keyframe_insert("location", frame=frame)
+    cam.keyframe_insert("rotation_euler", frame=frame)
+    if lens:
+        cam.data.lens = lens
+        cam.data.keyframe_insert("lens", frame=frame)
+
+
+def key_loc(o, frame, loc=None, rot_z=None):
+    if loc is not None:
+        o.location = loc
+    o.keyframe_insert("location", frame=frame)
+    if rot_z is not None:
+        o.rotation_euler[2] = rot_z
+        o.keyframe_insert("rotation_euler", index=2, frame=frame)
+
+
+def key_scale(o, frame, s):
+    o.scale = (s, s, s) if isinstance(s, (int, float)) else s
+    o.keyframe_insert("scale", frame=frame)
+
+
+def show_between(objs, f_on, f_off=None):
+    """Object(s) only visible (in render) from frame f_on to f_off."""
+    objs = objs if isinstance(objs, (list, tuple)) else [objs]
+    for o in objs:
+        for oo in [o, *o.children_recursive]:
+            oo.hide_render = True
+            oo.keyframe_insert("hide_render", frame=1)
+            oo.hide_render = False
+            oo.keyframe_insert("hide_render", frame=f_on)
+            if f_off:
+                oo.hide_render = True
+                oo.keyframe_insert("hide_render", frame=f_off)
+            constant(oo)
+
+
+def constant(o):
+    ad = o.animation_data
+    if not ad or not ad.action:
+        return
+    for fc in _fcurves(ad.action):
+        if fc.data_path == "hide_render":
+            for k in fc.keyframe_points:
+                k.interpolation = "CONSTANT"
+
+
+def _fcurves(action):
+    """F-curves of an action (Blender 4.4+ layered actions and older flat actions)."""
+    if hasattr(action, "fcurves") and len(getattr(action, "fcurves", [])):
+        return list(action.fcurves)
+    out = []
+    for layer in getattr(action, "layers", []):
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                out += list(bag.fcurves)
+    return out
+
+
+def pose_keys(name, keys):
+    """keys: [(frame, pose_name_or_dict), ...] - keyframe a sequence of poses."""
+    for frame, pose in keys:
+        apply_pose(name, pose, frame=frame)
+
+
+def walk(name, f0, f1, start, end, step_frames=7):
+    """Walk the character root from start to end (x, y, z) with a simple leg/arm swing."""
+    root = bpy.data.objects[name]
+    d = Vector(end) - Vector(start)
+    rot = math.atan2(-d.x, d.y) + math.pi if d.length > 0.01 else root.rotation_euler[2]
+    key_loc(root, f0, start, rot)
+    key_loc(root, f1, end, rot)
+    f, flip = f0, 1
+    while f <= f1:
+        apply_pose(name, {"legL": (-25 * flip, 0, 0), "legR": (25 * flip, 0, 0),
+                          "armL": (25 * flip, 4, 0), "armR": (-25 * flip, -4, 0)}, frame=f)
+        f += step_frames
+        flip = -flip
+    apply_pose(name, "idle", frame=f1 + 4)
+
+
+def book(name, png, loc, size=(0.9, 0.25, 1.25), rot=(0, 0, 0), emit=0.6):
+    """A book standing upright; cover = png on the front (-y)."""
+    root = empty(name, loc)
+    root.rotation_euler = Euler([D(a) for a in rot])
+    box(f"{name}_body", size, (0, 0, size[2] / 2), mat((0.95, 0.92, 0.85), 0.8), 0.02, parent=root)
+    plane(f"{name}_cover", size[0] * 0.98, size[2] * 0.98, (0, -size[1] / 2 - 0.006, size[2] / 2),
+          image_mat(png, emit=emit, repeat=False), parent=root)
+    return root

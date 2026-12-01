@@ -109,6 +109,85 @@ def poem_screen(name="poem_screen.png", w=1920, h=1080):
     im.save(OUT / name)
 
 
+POEM = [
+    "Der Mond hängt tief. Die Nacht ist kalt.",
+    "Du gehst. Ich bleibe hier und schreibe",
+    "dir Verse, die du nie mehr liest.",
+    "Allein. Doch jede Zeile bleibt.",
+]
+YELLOW, PINK, CYAN = (255, 214, 64), (255, 92, 170), (90, 220, 255)
+
+
+def poem_progressive():
+    """poem_lines_1..4: the poem appears line by line (for the reading)."""
+    for n in range(1, 5):
+        im = Image.new("RGB", (1920, 1080), (14, 18, 44))
+        d = ImageDraw.Draw(im)
+        f = font(SERIF_IT, 92)
+        for i, ln in enumerate(POEM[:n]):
+            d.text((180, 250 + i * 150), ln, fill=(250, 244, 225), font=f)
+        d.ellipse((1620, 90, 1800, 270), fill=(250, 238, 200))
+        im.save(OUT / f"poem_lines_{n}.png")
+
+
+def poem_annotated():
+    """poem_annot_1..4: Zeilenstil, + Enjambement, + Strophe, + feste Formen."""
+    f = font(SERIF_IT, 80)
+    lab = font(HEAVY, 46)
+    small = font(HEAVY, 40)
+    for n in range(1, 5):
+        im = Image.new("RGB", (1920, 1080), (14, 18, 44))
+        d = ImageDraw.Draw(im)
+        x0, ys = 260, [170 + i * 135 for i in range(4)]
+        ends = []
+        for i, ln in enumerate(POEM):
+            d.text((x0, ys[i]), ln, fill=(250, 244, 225), font=f)
+            ends.append(x0 + d.textlength(ln, font=f))
+        if n >= 1:  # Zeilenstil: sentence ends where the line ends
+            for i in (0, 3):
+                d.rounded_rectangle((ends[i] - 22, ys[i] + 8, ends[i] + 14, ys[i] + 92), 10,
+                                    outline=YELLOW, width=6)
+            d.text((ends[0] + 40, ys[0] + 18), "Zeilenstil", fill=YELLOW, font=lab)
+        if n >= 2:  # Enjambement: the sentence jumps into the next line
+            xa, ya = ends[1] + 20, ys[1] + 50
+            xb, yb = x0 - 30, ys[2] + 50
+            d.line((xa, ya, xa + 60, ya), fill=PINK, width=8)
+            d.line((xa + 60, ya, xa + 60, ya + 70), fill=PINK, width=8)
+            d.line((xa + 60, ya + 70, xb, ya + 70), fill=PINK, width=8)
+            d.line((xb, ya + 70, xb, yb), fill=PINK, width=8)
+            d.polygon([(xb - 18, yb - 4), (xb + 18, yb - 4), (xb, yb + 22)], fill=PINK)
+            d.text((ends[2] + 50, ys[2] + 18), "Enjambement", fill=PINK, font=lab)
+        if n >= 3:  # Strophe: bracket around all four verses
+            bx = x0 - 90
+            d.line((bx + 30, ys[0] + 5, bx, ys[0] + 5), fill=CYAN, width=8)
+            d.line((bx, ys[0] + 5, bx, ys[3] + 95), fill=CYAN, width=8)
+            d.line((bx, ys[3] + 95, bx + 30, ys[3] + 95), fill=CYAN, width=8)
+            d.text((60, ys[3] + 120), "1 Strophe = 4 Verse", fill=CYAN, font=lab)
+        if n >= 4:  # fixed forms
+            x = 260
+            for word in ("Sonett", "Volkslied", "Ode"):
+                w = d.textlength(word, font=small)
+                d.rounded_rectangle((x, 930, x + w + 50, 1000), 30, fill=(255, 255, 255))
+                d.text((x + 25, 942), word, fill=(14, 18, 44), font=small)
+                x += w + 90
+        im.save(OUT / f"poem_annot_{n}.png")
+
+
+def poster_verse(name="poster_verse.png", w=1024, h=1536):
+    """The mayor's new speech - now with line breaks."""
+    im = Image.new("RGB", (w, h), PAPER)
+    d = ImageDraw.Draw(im)
+    d.text((70, 70), "REDE DES", fill=(170, 40, 60), font=font(SANS_B, 92))
+    d.text((70, 170), "BÜRGERMEISTERS", fill=(170, 40, 60), font=font(SANS_B, 92))
+    f = font(SERIF_IT, 64)
+    lines = ["Liebe Stadt,", "heute", "mache ich", "eine Pause.", "", "Zack.", "Zeilenbruch."]
+    y = 380
+    for ln in lines:
+        d.text((90, y), ln, fill=INK, font=f)
+        y += 120
+    im.save(OUT / name)
+
+
 def sign(name, text, w=1600, h=400, bg=(170, 40, 60), fg=(255, 255, 255)):
     im = Image.new("RGB", (w, h), bg)
     d = ImageDraw.Draw(im)
@@ -132,5 +211,13 @@ if __name__ == "__main__":
     sign("sign_baecker.png", "BÄCKEREI", w=1400, h=360, bg=(240, 190, 90), fg=(70, 40, 20))
     sign("sign_reimhausen.png", "REIMHAUSEN", w=1400, h=360, bg=(110, 60, 170))
     sign("sign_brot.png", "Brot – rot – Not", w=1600, h=360, bg=(255, 250, 235), fg=(120, 60, 30))
+    sign("book_roman.png", "ROMAN", w=800, h=1100, bg=(150, 40, 50), fg=(250, 230, 180))
+    sign("book_novelle.png", "NOVELLE", w=800, h=1100, bg=(40, 90, 150), fg=(250, 240, 210))
+    sign("book_ballade.png", "BALLADE", w=800, h=1100, bg=(230, 170, 40), fg=(60, 30, 10))
+    sign("book_roman400.png", "ROMAN · 400 SEITEN", w=1600, h=700, bg=(150, 40, 50), fg=(250, 230, 180))
+    sign("sign_gedicht.png", "GEDICHT", w=1400, h=360, bg=(20, 120, 125))
+    poem_progressive()
+    poem_annotated()
+    poster_verse()
     for p in sorted(OUT.glob("*.png")):
         print(p)

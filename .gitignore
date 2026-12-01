@@ -3,3 +3,4 @@ watch-output/
 __pycache__/
 renders/
 *.blend1
+build/
