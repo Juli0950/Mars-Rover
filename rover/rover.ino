@@ -3,39 +3,40 @@
   ==========================
   Liest alle Sensoren aus und zeigt die Werte im seriellen Monitor (9600 Baud)
   und auf dem LCD-Display an.
-  Der Rover reagiert noch nicht auf die Werte – das kommt später hier in loop().
 
   Jeder Teil hat seinen eigenen Tab:
-    neigung.ino       – 2 Neigungssensoren KY-027      (bergauf: D2 + LED D9, bergab: D3 + LED D10)
-    helligkeit.ino    – Helligkeitssensor in Lux       (Pin A3)
-    feuchtigkeit.ino  – Temperatur/Feuchtigkeit DHT11  (Pin D4)
-    anzeige.ino       – LCD-Display 20x4 mit I2C       (SDA an A4, SCL an A5)
+    neigung.ino       – Lagesensor MMA7660 (Neigung in Grad)  (I2C: SDA an A4, SCL an A5)
+    helligkeit.ino    – Helligkeitssensor in Lux              (Pin A3)
+    feuchtigkeit.ino  – Temperatur/Feuchtigkeit DHT11         (Pin D4)
+    anzeige.ino       – LCD-Display 20x4 mit I2C              (I2C: SDA und SCL)
 
   Benötigte Bibliotheken (Werkzeuge -> Bibliotheken verwalten):
-    - Bounce2 (von Thomas O Fredericks)
     - DHT sensor library (von Adafruit), dazu "Adafruit Unified Sensor" mitinstallieren
     - hd44780 (von Bill Perry)
+  (Bounce2 wird nicht mehr gebraucht.)
 
-  Wichtig: Kein delay() in loop()! Sonst reagieren die Neigungssensoren zu spät.
-  Wann welcher Sensor ausgelesen wird, wird unten mit millis() geregelt.
+  Wichtig: Kein delay() in loop()! Wann welcher Sensor ausgelesen wird,
+  wird unten mit millis() geregelt.
 */
 
-// Neigungs-Zustände. Sie stehen hier im Haupt-Tab, weil mehrere Tabs sie benutzen.
-const int GERADE = 0;
-const int STEIGT = 1;    // Front zeigt nach oben (bergauf)
-const int SINKT = -1;    // Front zeigt nach unten (bergab)
-const int UNKLAR = 2;    // beide Sensoren ausgelöst, z. B. Rover hochgehoben
+// ---------- Einstellungen ----------
+const bool KIPPWARNUNG = true;      // true = "KIPPGEFAHR" auf dem Display, wenn der Rover zu schräg steht
+const float KIPPWINKEL = 30;        // ab so viel Grad (bergauf, bergab oder seitlich)
+const bool REKORD_ANZEIGEN = true;  // true = steilsten Hang bergauf/bergab auf dem Display zeigen
 
 const unsigned long HELLIGKEIT_INTERVALL_MS = 500;     // alle 0,5 Sekunden
 const unsigned long FEUCHTIGKEIT_INTERVALL_MS = 2000;  // alle 2 Sekunden (öfter kann der DHT11 nicht)
+const unsigned long NEIGUNG_AUSGABE_MS = 500;          // Neigung alle 0,5 Sekunden im seriellen Monitor
 
 unsigned long letzteHelligkeitMessung = 0;
 unsigned long letzteFeuchtigkeitMessung = 0;
+unsigned long letzteNeigungAusgabe = 0;
 
 // Die letzten Messwerte, damit das Display sie jederzeit anzeigen kann
 float aktuelleLux = 0;
 float aktuelleTemperatur = NAN;    // NAN = noch kein Wert gemessen
 float aktuelleFeuchtigkeit = NAN;
+bool kippgefahr = false;
 
 void setup() {
   Serial.begin(9600);
@@ -49,10 +50,33 @@ void setup() {
 void loop() {
   unsigned long jetzt = millis();
 
-  // Neigung: wird bei JEDEM Durchlauf geprüft, damit keine Änderung verpasst wird
-  if (neigungUpdate()) {
-    Serial.print("Neigung: ");
-    Serial.println(neigungText(neigungLesen()));
+  // Neigung: der Sensor wird alle 20 ms gelesen und geglättet
+  neigungUpdate();
+  float neigung = neigungLaengs();
+  float seite = neigungSeite();
+
+  // Kippwarnung (ist der Winkel unbekannt, gibt es keine Warnung)
+  bool zuSchraeg = KIPPWARNUNG && (fabs(neigung) > KIPPWINKEL || fabs(seite) > KIPPWINKEL);
+  if (zuSchraeg != kippgefahr) {
+    kippgefahr = zuSchraeg;
+    Serial.println(kippgefahr ? "ACHTUNG: Kippgefahr!" : "Kippgefahr vorbei");
+  }
+
+  if (jetzt - letzteNeigungAusgabe >= NEIGUNG_AUSGABE_MS) {
+    letzteNeigungAusgabe = jetzt;
+    if (isnan(neigung)) {
+      Serial.println("Neigung: kein Messwert");
+    } else {
+      Serial.print("Neigung: ");
+      Serial.print(neigung, 1);
+      Serial.print("° (");
+      Serial.print(neigungRichtung(neigung));
+      Serial.print(")   Seitlich: ");
+      Serial.print(seite, 1);
+      Serial.print("° (");
+      Serial.print(seiteRichtung(seite));
+      Serial.println(")");
+    }
   }
 
   // Helligkeit: alle 0,5 Sekunden
@@ -84,5 +108,5 @@ void loop() {
   }
 
   // Display: zeigt immer die neuesten Werte (macht nichts, wenn kein LCD angeschlossen ist)
-  anzeigeUpdate(aktuelleFeuchtigkeit, aktuelleTemperatur, aktuelleLux, neigungLesen());
+  anzeigeUpdate(aktuelleFeuchtigkeit, aktuelleTemperatur, aktuelleLux, neigung, seite, kippgefahr);
 }

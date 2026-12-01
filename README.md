@@ -1,87 +1,102 @@
 # Mars-Rover
 
-NWT-Projekt: Arduino-Code für unseren Mars-Rover.
+NWT-Projekt: Arduino-Code für unseren Mars-Rover. Der ganze Code steckt im Ordner `rover/`
+(ein Tab pro Sensor).
 
-## Ordner
-
-| Ordner | Inhalt |
-|---|---|
-| `rover/` | **Hauptprogramm** – alle Sensoren in einem Sketch (ein Tab pro Sensor) |
-| `neigungssensor/` | ein einzelner Neigungssensor zum Testen |
-
-## Pin-Plan (Arduino Uno)
+## Verkabelung (Arduino Uno)
 
 | Bauteil | Pin am Bauteil | Arduino |
 |---|---|---|
-| Neigungssensor A „bergauf“ (KY-027) | S | D2 |
-| | L (LED) | D9 |
-| Neigungssensor B „bergab“ (KY-027) | S | D3 |
-| | L (LED) | D10 |
-| Temperatur/Feuchtigkeit DHT11 | S / DATA | D4 |
-| Helligkeitssensor | S / AO | A3 |
-| LCD-Display 20x4 mit I2C | SDA | A4 |
+| **LCD-Display 20x4** (I2C-Modul hinten) | GND | GND (obere Leiste, neben AREF) |
+| | VCC | 5V-Reihe am Steckbrett |
+| | SDA | SDA (obere Leiste, 2. Pin von links) |
+| | SCL | SCL (obere Leiste, 1. Pin von links) |
+| **Lagesensor MMA7660** | VCC | **3.3V** – nicht 5V! |
+| | GND | GND (untere Leiste) |
+| | SDA | A4 |
 | | SCL | A5 |
+| | INT | bleibt frei |
+| **Temperatur/Feuchtigkeit DHT11** | DATA / S | D4 |
+| | + / − | 5V-Reihe / GND-Reihe am Steckbrett |
+| **Helligkeitssensor** | S | A3 |
+| | + / − | 5V-Reihe / GND-Reihe am Steckbrett |
 
-Plus (`+`, `VCC`) und Minus (`-`, `G`, `GND`) aller Bauteile kommen über die Leisten
-am Steckbrett an 5V und GND. Neue Sensoren bitte hier eintragen, damit kein Pin doppelt belegt wird.
+**Steckbrett:** Auf dem kleinen Steckbrett sind immer 5 Löcher in einer Reihe verbunden (bis zur Mitte).
+Eine Reihe wird die **5V-Reihe** (Kabel vom Arduino-5V), eine die **GND-Reihe** (Kabel vom zweiten GND
+unten am Arduino). Daran kommen 5V von Display, DHT11 und Helligkeitssensor und GND von DHT11 und Helligkeitssensor.
 
-## Neigung: zwei Sensoren für bergauf und bergab
+**Warum so:** Display und Lagesensor hängen beide am I2C-Bus. Der Uno hat dafür zwei Anschlüsse:
+die zwei unbeschrifteten Pins oben links neben AREF (SCL, SDA) und A4/A5. Innen sind sie verbunden.
+So braucht jedes I2C-Gerät eigene Pins, und auf dem Steckbrett müssen nur 5V und GND verteilt werden.
+Funktioniert das Display an den oberen Pins nicht („Kein LCD gefunden“), steckt SDA/SCL
+über das Steckbrett mit an A4/A5.
 
-Ein einzelner KY-027 merkt nur „gerade“ oder „gekippt“, aber nicht, in welche Richtung.
-Deshalb gibt es zwei Sensoren, die in entgegengesetzte Richtungen zeigen:
+**3,3 Volt:** Der MMA7660 verträgt höchstens 3,6 V, deshalb VCC an 3.3V. Das Display hält die
+I2C-Leitungen auf 5 V. Das funktioniert meistens, sauberer wäre aber ein I2C-Pegelwandler zwischen
+Sensor und Arduino.
 
-| Sensor A „bergauf“ (D2) | Sensor B „bergab“ (D3) | Anzeige |
-|---|---|---|
-| aus | aus | gerade |
-| **an** | aus | steigt |
-| aus | **an** | sinkt |
-| **an** | **an** | unklar (z. B. Rover hochgehoben) |
-
-### So funktioniert der Sensor
-
-Der Schalter auf dem KY-027 ist das kleine Röhrchen, das auf der Platine steht.
-Darin ist eine Kugel (oder ein Tropfen Quecksilber), die immer zur tiefsten Stelle rollt.
-Der Schalter ist nur geschlossen, wenn sie unten an der Platine liegt, denn dort sind die Kontakte.
-
-### Einbau
+## Aufbau auf der Platte
 
 ```
-Seitenansicht, der Rover fährt nach rechts →
-
-          Sensor B (bergab)        Sensor A (bergauf)
-                ==|                      |==
-   +--------------------------------------------------+
-   |                      Rover                       |  vorne
-   +--------------------------------------------------+
-       (O)                                      (O)
-
-   |   = Platine, steht senkrecht und quer zur Fahrtrichtung
-   ==  = Röhrchen, liegt waagerecht in Fahrtrichtung
+                 vorne (Fahrtrichtung)
+   +------------------------------------------+
+   | [Helligkeit]                   [DHT11]   |  am Rand, frei, NICHT unter dem Display
+   |                                          |
+   |          [MMA7660]                       |  flach, festgeschraubt, X-Achse nach vorne
+   |                                          |
+   |  [Steckbrett]   [   Arduino Uno   ]      |
+   |                 [                 ]=USB  |  USB-Buchse zum Rand
+   |                                          |
+   |   /////// LCD schräg darüber ///////     |  Halter hinten
+   +------------------------------------------+
+                      hinten
 ```
 
-- **Sensor A (bergauf):** Platine steht senkrecht, das Röhrchen zeigt **nach vorne**.
-  Hebt sich die Front, wird das Platinen-Ende tiefer, die Kugel rollt zu den Kontakten und der Sensor löst aus.
-- **Sensor B (bergab):** genauso, aber das Röhrchen zeigt **nach hinten**.
-- Die **Spitze der Röhrchen leicht nach unten** neigen (ca. 5–10°). Sonst rollt die Kugel
-  schon auf geradem Boden hin und her. Je weiter nach unten, desto steiler muss der Hang sein.
-- Beide Sensoren **genau in Fahrtrichtung** ausrichten, sonst lösen sie auch aus, wenn der Rover zur Seite kippt.
-- **Mittig auf dem Chassis** befestigen (dort ruckelt es am wenigsten), nicht auf Rädern, Achsen oder Servos.
-- **Fest anbringen**, z. B. mit Heißkleber oder Schrauben an einem kleinen L-Winkel. Wackelt der Sensor,
-  verstellt sich der Winkel.
+- **Helligkeitssensor:** zeigt nach oben, nicht im Schatten des Displays und nicht direkt neben dessen
+  Beleuchtung (sonst misst er das Display-Licht mit).
+- **DHT11:** am Rand mit Luft drumherum. Nicht neben den Spannungsregler des Arduino (neben der runden
+  Strombuchse, wird warm) und nicht unter das Display.
+- **MMA7660:** flach liegend (Bauteile nach oben), mit den zwei Löchern festschrauben, möglichst mittig.
+  Nicht an den Display-Halter, der wackelt. Die X-Achse zeigt in Fahrtrichtung.
+- **Arduino:** USB-Buchse zum Rand, damit man Code hochladen kann, ohne etwas abzubauen.
+- **Display:** Die 4 Kabel zum Display mit Kabelbindern bündeln. Am I2C-Modul sind Stifte, also Kabel mit Buchse auf der einen und Stecker auf der anderen Seite nehmen.
 
-### Einstellen mit den LEDs
+## Lagesensor einrichten (einmalig)
 
-Die LED auf jedem Sensor leuchtet, sobald er auslöst.
+1. Code hochladen und den seriellen Monitor öffnen (9600 Baud). Dort muss „Lagesensor gefunden“ stehen.
+2. **Richtung testen**, Einstellungen oben in `rover/neigung.ino`:
+   - Front anheben, dann muss „bergauf“ kommen. Reagiert stattdessen „Seitlich“: `ACHSEN_TAUSCHEN = true`.
+     Kommt „bergab“: `NEIGUNG_UMDREHEN = true`.
+   - Linke Seite anheben (Rover hängt nach rechts), dann muss „rechts“ kommen. Sonst `SEITE_UMDREHEN = true`.
+3. **Nullpunkt:** Rover auf geraden Boden stellen und im seriellen Monitor ablesen, was bei „Neigung“ und
+   „Seitlich“ steht, z. B. `-2.7` und `1.0`. Diese Zahlen genau so bei `NULLPUNKT_NEIGUNG` und
+   `NULLPUNKT_SEITE` eintragen und neu hochladen. Danach zeigt er auf geradem Boden 0°.
 
-1. Rover auf einen geraden Tisch stellen und **Reset** drücken. Beide LEDs sind aus.
-2. **Front anheben** (z. B. Bücher unter die Vorderräder). Ab dem gewünschten Winkel muss die LED von Sensor A angehen.
-   - Geht sie zu früh an: Röhrchen-Spitze weiter nach unten neigen.
-   - Geht sie zu spät oder gar nicht an: Spitze weniger nach unten neigen.
-3. Gerade hinstellen, dann **Heck anheben**. Jetzt muss die LED von Sensor B angehen.
-4. Geht eine LED beim falschen Anheben an, ist der Sensor falsch herum eingebaut.
-5. Nach jeder Änderung am Einbau: Rover gerade hinstellen und Reset drücken.
+Der MMA7660 kennt nur 64 Stufen, die Winkel stimmen deshalb nur auf etwa ±1–2°. Beim Anfahren, Bremsen und
+auf holprigem Boden misst er die Ruckler mit. Am genauesten ist er, wenn der Rover steht.
 
-Wichtig: Beim Einschalten muss der Rover immer auf geradem Boden stehen. Diese Lage merkt sich der Code als „gerade“.
+## Display
+
+Sunstar 2004A (20 Zeichen × 4 Zeilen) mit I2C-Modul. In `rover/anzeige.ino` oben umschaltbar:
+
+```
+Balkenanzeige (true)            Nur Werte (false)
++--------------------+          +--------------------+
+|Temp:22°C Feucht:45%|          |Temp:22°C Feucht:45%|
+|Hell:  300lx ###    |          |Helligkeit: 300 lx  |
+|Bergauf: 12° ##     |          |Neigung: 12° bergauf|
+|Seite li: 3° #      |          |Seitlich: 3° links  |
++--------------------+          +--------------------+
+```
+
+Einstellungen oben in `rover/rover.ino`:
+
+- `REKORD_ANZEIGEN`: Die erste Zeile wechselt alle 3 Sekunden mit dem steilsten Hang seit dem Einschalten
+  („Max: 24° auf,  9° ab“).
+- `KIPPWARNUNG` / `KIPPWINKEL`: Ab 30° (bergauf, bergab oder seitlich) blinkt „!! KIPPGEFAHR !!“.
+
+Ist beim Start kein Display angeschlossen, läuft der Rover normal weiter.
+Zeigt das Display nur Kästchen oder gar nichts, am blauen Drehregler hinten den Kontrast einstellen.
 
 ## Helligkeit in Lux
 
@@ -94,28 +109,14 @@ Messgerät, die Werte sind nur ungefähr richtig. Einstellungen oben in `rover/h
 - `LUX_KORREKTUR`: Mit einem Lux-Messgerät oder einer Lux-Messer-App auf dem Handy vergleichen.
   Zeigt der Rover 200 lx und das Messgerät 300 lx, dann `1.5` eintragen.
 
-Für genaue Lux-Werte gibt es den Sensor **BH1750**. Er misst direkt in Lux und kommt einfach mit an SDA/SCL (A4/A5), wie das Display.
-
-## LCD-Display
-
-Sunstar 2004A (20 Zeichen × 4 Zeilen) mit I2C-Modul. Zeigt Feuchtigkeit, Temperatur,
-Helligkeit und Neigung live an, jeden Wert in einer eigenen Zeile. In `rover/anzeige.ino`
-kann man oben umschalten:
-
-- `BALKENANZEIGE = true`: Werte mit Balken, die live mitwachsen, dazu ein Neigungs-Symbol
-  (flache Linie = gerade, Rampe nach oben = steigt, Rampe nach unten = sinkt)
-- `BALKENANZEIGE = false`: nur die Werte als Text
-
-Ist beim Start kein Display angeschlossen, läuft der Rover normal weiter.
-Zeigt das Display nur Kästchen oder gar nichts, am blauen Drehregler hinten den Kontrast einstellen.
-
 ## Benötigte Bibliotheken
 
 In der Arduino IDE unter *Werkzeuge → Bibliotheken verwalten* installieren:
 
-- **Bounce2** (von Thomas O Fredericks)
 - **DHT sensor library** (von Adafruit) – dabei „Adafruit Unified Sensor“ mitinstallieren
 - **hd44780** (von Bill Perry) – für das LCD-Display
+
+Der Lagesensor braucht keine extra Bibliothek. Bounce2 wird nicht mehr gebraucht.
 
 ## Regeln für neue Sensoren
 
@@ -123,3 +124,4 @@ In der Arduino IDE unter *Werkzeuge → Bibliotheken verwalten* installieren:
 2. Kein `delay()` in `loop()` – Zeitabstände mit `millis()` regeln.
 3. Namen mit Präfix (`helligkeitPin` statt `sensor`), damit nichts doppelt heißt.
 4. `Serial.begin()` nur im Hauptprogramm.
+5. Pins oben in der Verkabelungs-Tabelle eintragen, damit kein Pin doppelt belegt wird.
