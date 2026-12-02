@@ -616,7 +616,8 @@ def encode(a):
     im = se.strips.new_image("frames", str(frames[0]), channel=1, frame_start=1)
     for f in frames[1:]:
         im.elements.append(f.name)
-    se.strips.new_sound("voice", str(AUDIO / "voiceover_final.mp3"), channel=2, frame_start=1)
+    voice = se.strips.new_sound("voice", str(AUDIO / "voiceover_final.mp3"), channel=2, frame_start=1)
+    voice.volume = a.voice_volume
     for k in (1, 2, 3):
         se.strips.new_sound(f"sfx_zack{k}", str(AUDIO / "sfx_zack.wav"), channel=3, frame_start=T.f("Zack", k) - 2)
     se.strips.new_sound("sfx_thud", str(AUDIO / "sfx_thud.wav"), channel=4, frame_start=T.f("einen Roman ein") + 2)
@@ -653,6 +654,7 @@ def main():
     ap.add_argument("--out", default=str(OUT / "frames"))
     ap.add_argument("--music-volume", type=float, default=0.15, help="background music level (0.15 = quiet)")
     ap.add_argument("--music-start", type=float, default=0.0, help="start the song at this second, e.g. 32")
+    ap.add_argument("--voice-volume", type=float, default=1.0, help="voice level in --encode (0.8 = a bit quieter)")
     a = ap.parse_args(argv)
     if a.preview:
         a.pct, a.samples, a.step = 25, 6, max(a.step, 12)
