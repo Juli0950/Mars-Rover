@@ -567,15 +567,18 @@ def find_music():
     return None
 
 
-def add_music(se, end, volume):
+def add_music(se, end, volume, start_s=0.0):
     """Background music (inbox/musik.mp3): quiet under the voice, looped, fade in/out."""
     path = find_music()
     if not path:
         print("[video] no background music (put a file named musik.mp3 into inbox/ to add one)")
         return
-    start, k, strips = 1, 0, []
+    skip = int(round(start_s * FPS))          # start this many seconds into the song
+    start, k, strips = 1 - skip, 0, []
     while start <= end:
         st = se.strips.new_sound(f"musik{k}", str(path), channel=10 + k % 2, frame_start=start)
+        if st.frame_final_start < 1:
+            st.frame_final_start = 1
         if st.frame_final_end > end + 1:
             st.frame_final_end = end + 1
         strips.append(st)
@@ -595,7 +598,7 @@ def add_music(se, end, volume):
     last.keyframe_insert("volume", frame=end - fade_out)
     last.volume = 0.0
     last.keyframe_insert("volume", frame=end)
-    print(f"[video] background music: {path.name} at volume {volume} ({len(strips)}x)")
+    print(f"[video] background music: {path.name} from {start_s:.1f}s at volume {volume} ({len(strips)}x)")
 
 
 def encode(a):
@@ -617,7 +620,7 @@ def encode(a):
     for k in (1, 2, 3):
         se.strips.new_sound(f"sfx_zack{k}", str(AUDIO / "sfx_zack.wav"), channel=3, frame_start=T.f("Zack", k) - 2)
     se.strips.new_sound("sfx_thud", str(AUDIO / "sfx_thud.wav"), channel=4, frame_start=T.f("einen Roman ein") + 2)
-    add_music(se, len(frames), a.music_volume)
+    add_music(se, len(frames), a.music_volume, a.music_start)
     r = sc.render
     if hasattr(r.image_settings, "media_type"):   # Blender 5: choose "video" before FFmpeg
         r.image_settings.media_type = "VIDEO"
@@ -649,6 +652,7 @@ def main():
     ap.add_argument("--only", default=None, help="only these sets, e.g. town,zack")
     ap.add_argument("--out", default=str(OUT / "frames"))
     ap.add_argument("--music-volume", type=float, default=0.15, help="background music level (0.15 = quiet)")
+    ap.add_argument("--music-start", type=float, default=0.0, help="start the song at this second, e.g. 32")
     a = ap.parse_args(argv)
     if a.preview:
         a.pct, a.samples, a.step = 25, 6, max(a.step, 12)
