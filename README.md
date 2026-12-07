@@ -1,127 +1,129 @@
-# Mars-Rover
+# Mars-Rover Teil 1: Sensor-Station
 
-NWT-Projekt: Arduino-Code für unseren Mars-Rover. Der ganze Code steckt im Ordner `rover/`
-(ein Tab pro Sensor).
+NWT-Projekt von Robin, Felix und Julian. Die Station misst jede Sekunde Temperatur, Luftfeuchte,
+Helligkeit und Neigung, zeigt die Werte auf dem Display an und speichert sie als CSV-Datei auf der
+SD-Karte. Der ganze Code steckt im Ordner `rover/` (ein Tab pro Teil).
+
+| Tab | Inhalt | Fachverantwortlich |
+|---|---|---|
+| `feuchtigkeit.ino` | Temperatur und Luftfeuchte (DHT11) | Robin |
+| `helligkeit.ino` | Helligkeit in Lux, selbst gebauter Spannungsteiler | Felix |
+| `neigung.ino` | Neigung X/Y/Z (Lagesensor MMA7660), Kalibrier-Taste | Julian |
+| `rover.ino`, `anzeige.ino`, `speicher.ino`, `uhr.ino` | Hauptprogramm, Display, SD-Karte, Uhr | gemeinsam |
 
 ## Verkabelung (Arduino Uno)
 
 | Bauteil | Pin am Bauteil | Arduino |
 |---|---|---|
-| **LCD-Display 20x4** (I2C-Modul hinten) | GND | GND (obere Leiste, neben AREF) |
-| | VCC | 5V-Reihe am Steckbrett |
-| | SDA | SDA (obere Leiste, 2. Pin von links) |
-| | SCL | SCL (obere Leiste, 1. Pin von links) |
+| **LCD-Display 20x4** (I2C-Modul hinten) | GND / VCC | GND / 5V |
+| | SDA / SCL | A4 / A5 |
 | **Lagesensor MMA7660** | VCC | **3.3V** – nicht 5V! |
-| | GND | GND (untere Leiste) |
-| | SDA | A4 |
-| | SCL | A5 |
+| | GND | GND |
+| | SDA / SCL | A4 / A5 |
 | | INT | bleibt frei |
-| **Temperatur/Feuchtigkeit DHT11** | DATA / S | D4 |
-| | + / − | 5V-Reihe / GND-Reihe am Steckbrett |
-| **Helligkeitssensor** | S | A3 |
-| | + / − | 5V-Reihe / GND-Reihe am Steckbrett |
+| **Uhr** (Tiny RTC, 5er-Leiste) | VCC / GND | 5V / GND |
+| | SDA / SCL | A4 / A5 |
+| | DS | bleibt frei |
+| **SD-Modul** (HW-125) | GND / VCC | GND / 5V |
+| | MISO / MOSI / SCK / CS | D12 / D11 / D13 / D10 |
+| **DHT11** | DATA | D4 |
+| | + / − | 5V / GND |
+| **Helligkeit** (Spannungsteiler) | 5V → Fotowiderstand → A3 | |
+| | A3 → 10-kΩ-Widerstand → GND | |
+| **Kalibrier-Taster** | ein Bein / anderes Bein | D2 / GND |
 
-**Steckbrett:** Auf dem kleinen Steckbrett sind immer 5 Löcher in einer Reihe verbunden (bis zur Mitte).
-Eine Reihe wird die **5V-Reihe** (Kabel vom Arduino-5V), eine die **GND-Reihe** (Kabel vom zweiten GND
-unten am Arduino). Daran kommen 5V von Display, DHT11 und Helligkeitssensor und GND von DHT11 und Helligkeitssensor.
+- **I2C:** Display, Lagesensor und Uhr teilen sich SDA und SCL. Auf dem Steckbrett gibt es dafür eine SDA-Reihe
+  (mit A4) und eine SCL-Reihe (mit A5). Die zwei unbeschrifteten Pins oben links neben AREF sind dieselben
+  Leitungen (1. Pin = SCL, 2. Pin = SDA, gezählt von der USB-Seite).
+- **5V und GND** über die Plus- und Minus-Leiste des langen Steckbretts verteilen.
+- **Pin 0 und 1 frei lassen**, sonst klappt das Hochladen nicht.
+- **3,3 Volt:** Der MMA7660 verträgt höchstens 3,6 V. Display und Uhr halten die I2C-Leitungen auf 5 V.
+  Das funktioniert meistens, sauberer wäre ein I2C-Pegelwandler vor dem Lagesensor.
+- **Uhr-Batterie:** Viele Tiny-RTC-Module haben eine Ladeschaltung für Akkus (LIR2032). Eine normale CR2032
+  darf nicht geladen werden. Mit der Lehrkraft klären, ob die Ladeschaltung entfernt ist.
+- **Ohne PC:** Stromversorgung zum Beispiel über eine Powerbank am USB-Anschluss.
 
-**Warum so:** Display und Lagesensor hängen beide am I2C-Bus. Der Uno hat dafür zwei Anschlüsse:
-die zwei unbeschrifteten Pins oben links neben AREF (SCL, SDA) und A4/A5. Innen sind sie verbunden.
-So braucht jedes I2C-Gerät eigene Pins, und auf dem Steckbrett müssen nur 5V und GND verteilt werden.
-Funktioniert das Display an den oberen Pins nicht („Kein LCD gefunden“), steckt SDA/SCL
-über das Steckbrett mit an A4/A5.
+## Erste Inbetriebnahme
 
-**3,3 Volt:** Der MMA7660 verträgt höchstens 3,6 V, deshalb VCC an 3.3V. Das Display hält die
-I2C-Leitungen auf 5 V. Das funktioniert meistens, sauberer wäre aber ein I2C-Pegelwandler zwischen
-Sensor und Arduino.
-
-## Aufbau auf der Platte
-
-```
-                 vorne (Fahrtrichtung)
-   +------------------------------------------+
-   | [Helligkeit]                   [DHT11]   |  am Rand, frei, NICHT unter dem Display
-   |                                          |
-   |          [MMA7660]                       |  flach, festgeschraubt, X-Achse nach vorne
-   |                                          |
-   |  [Steckbrett]   [   Arduino Uno   ]      |
-   |                 [                 ]=USB  |  USB-Buchse zum Rand
-   |                                          |
-   |   /////// LCD schräg darüber ///////     |  Halter hinten
-   +------------------------------------------+
-                      hinten
-```
-
-- **Helligkeitssensor:** zeigt nach oben, nicht im Schatten des Displays und nicht direkt neben dessen
-  Beleuchtung (sonst misst er das Display-Licht mit).
-- **DHT11:** am Rand mit Luft drumherum. Nicht neben den Spannungsregler des Arduino (neben der runden
-  Strombuchse, wird warm) und nicht unter das Display.
-- **MMA7660:** flach liegend (Bauteile nach oben), mit den zwei Löchern festschrauben, möglichst mittig.
-  Nicht an den Display-Halter, der wackelt. Die X-Achse zeigt in Fahrtrichtung.
-- **Arduino:** USB-Buchse zum Rand, damit man Code hochladen kann, ohne etwas abzubauen.
-- **Display:** Die 4 Kabel zum Display mit Kabelbindern bündeln. Am I2C-Modul sind Stifte, also Kabel mit Buchse auf der einen und Stecker auf der anderen Seite nehmen.
-
-## Lagesensor einrichten (einmalig)
-
-1. Code hochladen und den seriellen Monitor öffnen (9600 Baud). Dort muss „Lagesensor gefunden“ stehen.
-2. **Richtung testen**, Einstellungen oben in `rover/neigung.ino`:
-   - Front anheben, dann muss „bergauf“ kommen. Reagiert stattdessen „Seitlich“: `ACHSEN_TAUSCHEN = true`.
-     Kommt „bergab“: `NEIGUNG_UMDREHEN = true`.
-   - Linke Seite anheben (Rover hängt nach rechts), dann muss „rechts“ kommen. Sonst `SEITE_UMDREHEN = true`.
-3. **Nullpunkt:** Rover auf geraden Boden stellen und im seriellen Monitor ablesen, was bei „Neigung“ und
-   „Seitlich“ steht, z. B. `-2.7` und `1.0`. Diese Zahlen genau so bei `NULLPUNKT_NEIGUNG` und
-   `NULLPUNKT_SEITE` eintragen und neu hochladen. Danach zeigt er auf geradem Boden 0°.
-
-Der MMA7660 kennt nur 64 Stufen, die Winkel stimmen deshalb nur auf etwa ±1–2°. Beim Anfahren, Bremsen und
-auf holprigem Boden misst er die Ruckler mit. Am genauesten ist er, wenn der Rover steht.
+1. Bibliotheken installieren (siehe unten), Micro-SD-Karte als **FAT32** formatieren und einstecken.
+2. Hochladen und den seriellen Monitor öffnen (9600 Baud). Fehlt ein Teil, steht dort z. B.
+   „SD-Karte nicht gefunden“. Danach kommen die Kopfzeilen und jede Sekunde eine Messzeile.
+3. **Uhr:** Sie stellt sich beim ersten Start selbst auf die Uhrzeit des Laptops. Zum Neu-Stellen
+   (z. B. Zeitumstellung) in `uhr.ino` `UHR_STELLEN = true` setzen, hochladen, wieder `false` setzen und
+   noch einmal hochladen.
+4. **Richtung des Lagesensors testen** (Einstellungen oben in `neigung.ino`):
+   - Front anheben, dann muss X positiv werden. Ändert sich stattdessen Y: `ACHSEN_TAUSCHEN = true`.
+     Wird X negativ: `X_UMDREHEN = true`.
+   - Linke Seite anheben (Rover neigt sich nach rechts), dann muss Y positiv werden. Sonst `Y_UMDREHEN = true`.
+5. **Lagesensor kalibrieren:** Rover auf geraden Boden stellen (mit Wasserwaage prüfen) und den Taster
+   2 Sekunden gedrückt halten. Auf dem Display steht „Kalibriert!“. Der Nullpunkt bleibt auch nach dem
+   Ausschalten gespeichert.
+6. **Helligkeit abgleichen:** Mit einer Lux-Messer-App vergleichen. Zeigt der Rover 200 lx und die App 300 lx,
+   in `helligkeit.ino` `LUX_KORREKTUR = 1.5` eintragen.
 
 ## Display
 
-Sunstar 2004A (20 Zeichen × 4 Zeilen) mit I2C-Modul. In `rover/anzeige.ino` oben umschaltbar:
-
 ```
-Balkenanzeige (true)            Nur Werte (false)
-+--------------------+          +--------------------+
-|Temp:22°C Feucht:45%|          |Temp:22°C Feucht:45%|
-|Hell:  300lx ###    |          |Helligkeit: 300 lx  |
-|Bergauf: 12° ##     |          |Neigung: 12° bergauf|
-|Seite li: 3° #      |          |Seitlich: 3° links  |
-+--------------------+          +--------------------+
++--------------------+
+|Temp:22°C Feucht:45%|
+|Helligkeit: 300 lx  |
+|X:+12° Y: -3° Z: 12°|   Neigung: X + = bergauf, Y + = rechts, Z = Gesamtneigung
+|14:30:05  SD: ok    |   Uhrzeit und ob das Speichern klappt
++--------------------+
 ```
 
-Einstellungen oben in `rover/rover.ino`:
+Fällt ein Sensor aus, steht in seiner Zeile `FEHLER`. Zeigt das Display nur Kästchen oder gar nichts,
+erst die Verkabelung prüfen, dann am blauen Drehregler hinten den Kontrast einstellen.
 
-- `REKORD_ANZEIGEN`: Die erste Zeile wechselt alle 3 Sekunden mit dem steilsten Hang seit dem Einschalten
-  („Max: 24° auf,  9° ab“).
-- `KIPPWARNUNG` / `KIPPWINKEL`: Ab 30° (bergauf, bergab oder seitlich) blinkt „!! KIPPGEFAHR !!“.
+## Gespeicherte Daten (`MESSUNG.CSV`)
 
-Ist beim Start kein Display angeschlossen, läuft der Rover normal weiter.
-Zeigt das Display nur Kästchen oder gar nichts, am blauen Drehregler hinten den Kontrast einstellen.
+Format nach Vorgabe, ohne die Spalten CO2, Magnetfeld und Farbe:
 
-## Helligkeit in Lux
+```
+"Robin, Felix, Julian"
+Zeitstempel,Zeit (in s),Temperatur (in °C),Lichtintensität (in Lux),Luftfeuchte (in %rF),Neigung X-Achse (in °),Neigung Y-Achse (in °),Neigung Z-Achse (in °)
+2026-12-07 14:30:05,12,22,300,45,12,-3,12
+```
 
-Der Code rechnet den Messwert des Fotowiderstands in Lux um. Ein Fotowiderstand ist aber kein
-Messgerät, die Werte sind nur ungefähr richtig. Einstellungen oben in `rover/helligkeit.ino`:
+Bei einem Neustart werden die neuen Zeilen hinten angehängt. Fällt ein Sensor aus, steht in seiner Spalte `FEHLER`.
 
-- **Richtung prüfen:** Hand über den Sensor halten, dann muss der Lux-Wert kleiner werden.
-  Wird er größer, `LDR_AN_GND` von `true` auf `false` ändern.
-- `VORWIDERSTAND`: der feste Widerstand neben dem Fotowiderstand (beim KY-018 10 kΩ, Aufdruck „103“).
-- `LUX_KORREKTUR`: Mit einem Lux-Messgerät oder einer Lux-Messer-App auf dem Handy vergleichen.
-  Zeigt der Rover 200 lx und das Messgerät 300 lx, dann `1.5` eintragen.
+## Helligkeit: Spannungsteiler
+
+Fotowiderstand (LDR) zwischen 5V und A3, 10-kΩ-Widerstand zwischen A3 und GND. Mehr Licht bedeutet
+weniger Widerstand im LDR und damit mehr Spannung an A3.
+
+- Spannungsteiler: `U_A3 = 5 V · R_fest / (R_LDR + R_fest)`
+- Umgestellt: `R_LDR = R_fest · (1023 − Messwert) / Messwert`
+- LDR-Kennlinie: `Lux = 10 · (R10 / R_LDR)^(1/Gamma)`, mit R10 ≈ 15 kΩ und Gamma ≈ 0,6 (GL5528, Datenblatt)
+
+Der 10-kΩ-Widerstand passt gut für Zimmerlicht (bei 300 lx liegen etwa 4,2 V an A3). Bei sehr hellem
+Sonnenlicht wird die Messung ungenau, weil die Spannung dann kaum noch steigt.
+
+## Kann-Anforderungen im Code
+
+| Nr. | Anforderung | Umsetzung |
+|---|---|---|
+| 1 | Echtzeituhr | Zeitstempel mit Datum und Uhrzeit (`uhr.ino`) |
+| 2 | Mittelwertbildung | Neigung: 25 Messungen (0,5 s), Helligkeit: 10 Messungen über 20 ms (Begründung im Code) |
+| 3 | Fehlererkennung | fehlender Sensor → `FEHLER` auf dem Display und in der CSV-Datei |
+| 5 | Statusanzeige | laufende Uhrzeit (Messung läuft), `SD: ok`/`SD: FEHLER`, „Kalibriert!“ |
+| 6 | Kalibrierfunktion | Neigung per Taster, Helligkeit per Parameter `LUX_KORREKTUR` |
 
 ## Benötigte Bibliotheken
 
 In der Arduino IDE unter *Werkzeuge → Bibliotheken verwalten* installieren:
 
-- **DHT sensor library** (von Adafruit) – dabei „Adafruit Unified Sensor“ mitinstallieren
-- **hd44780** (von Bill Perry) – für das LCD-Display
+- **DHT sensor library** (Adafruit), dabei „Adafruit Unified Sensor“ mitinstallieren
+- **hd44780** (Bill Perry)
+- **RTClib** (Adafruit), dabei „Adafruit BusIO“ mitinstallieren
 
-Der Lagesensor braucht keine extra Bibliothek. Bounce2 wird nicht mehr gebraucht.
+SD, Wire und EEPROM sind in der Arduino IDE schon enthalten.
 
-## Regeln für neue Sensoren
+## Regeln für den Code
 
-1. Eigener Tab im Ordner `rover/`, mit Funktionen wie `xxxSetup()` und `xxxMessen()` – kein eigenes `setup()`/`loop()`.
-2. Kein `delay()` in `loop()` – Zeitabstände mit `millis()` regeln.
+1. Jeder Teil hat einen eigenen Tab mit Funktionen wie `xxxSetup()` und `xxxMessen()`, kein eigenes `setup()`/`loop()`.
+2. Keine langen Pausen mit `delay()` in `loop()`, Zeitabstände mit `millis()` regeln. Die zehn
+   2-ms-Pausen beim Mitteln der Helligkeit sind so kurz, dass sie nicht stören.
 3. Namen mit Präfix (`helligkeitPin` statt `sensor`), damit nichts doppelt heißt.
-4. `Serial.begin()` nur im Hauptprogramm.
-5. Pins oben in der Verkabelungs-Tabelle eintragen, damit kein Pin doppelt belegt wird.
+4. Texte für den seriellen Monitor in `F("...")` schreiben, das spart Arbeitsspeicher.
+5. Neue Pins in die Verkabelungs-Tabelle eintragen.

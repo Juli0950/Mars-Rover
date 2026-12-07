@@ -1,7 +1,16 @@
-// Temperatur- und Feuchtigkeitssensor DHT11 – benötigt die "DHT sensor library" von Adafruit
+/*
+  Temperatur und Luftfeuchte mit dem DHT11
+  Fachverantwortlich: Robin
+
+  Benötigt die "DHT sensor library" von Adafruit (dazu "Adafruit Unified Sensor").
+  Anschluss: DATA -> D4, + -> 5V, - -> GND
+
+  Der DHT11 liefert höchstens alle 2 Sekunden einen neuen Wert. Fragt man öfter,
+  gibt die Bibliothek den letzten Wert noch einmal zurück.
+*/
 #include <DHT.h>
 
-const int FEUCHTIGKEIT_PIN = 4;  // vorher Pin 2, der ist jetzt vom Neigungssensor belegt
+const int FEUCHTIGKEIT_PIN = 4;
 
 DHT dhtSensor(FEUCHTIGKEIT_PIN, DHT11);
 
@@ -9,12 +18,12 @@ void feuchtigkeitSetup() {
   dhtSensor.begin();
 }
 
-// Rückgabe: Temperatur in °C, oder NAN bei einem Lesefehler
+// Rückgabe: Temperatur in °C, oder NAN bei einem Fehler (z. B. Sensor abgesteckt)
 float temperaturMessen() {
   return dhtSensor.readTemperature();
 }
 
-// Rückgabe: Luftfeuchtigkeit in %, oder NAN bei einem Lesefehler
+// Rückgabe: Luftfeuchte in % (relative Feuchte), oder NAN bei einem Fehler
 float feuchtigkeitMessen() {
   return dhtSensor.readHumidity();
 }
