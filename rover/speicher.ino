@@ -5,10 +5,11 @@
   Modul HW-125: GND -> GND, VCC -> 5V, MISO -> D12, MOSI -> D11, SCK -> D13, CS -> D10
   Die Micro-SD-Karte vorher am PC als FAT32 formatieren und vor dem Einschalten einstecken.
 
-  Datenformat nach Vorgabe (ohne die Spalten CO2, Magnetfeld und Farbe):
+  Datenformat nach Vorgabe:
     1. Zeile: Namen des Teams
     2. Zeile: Spaltenüberschriften
-    danach jede Sekunde eine Zeile, z. B.  2026-12-07 14:30:05,12,22,300,45,12,-3,12
+    danach jede Sekunde eine Zeile, z. B.  2026-12-07 14:30:05,12,22,300,45,,12,-3,12,,
+    CO2, Magnetfeld und Farbe messen wir nicht, diese Spalten bleiben leer.
     Fällt ein Sensor aus, steht in seiner Spalte FEHLER.
 */
 #include <SD.h>
@@ -36,8 +37,8 @@ void speicherSetup() {
 void kopfzeilenSchreiben(Print& ziel) {
   ziel.println(F("\"Robin, Felix, Julian\""));
   ziel.println(F("Zeitstempel,Zeit (in s),Temperatur (in °C),Lichtintensität (in Lux),"
-                 "Luftfeuchte (in %rF),Neigung X-Achse (in °),Neigung Y-Achse (in °),"
-                 "Neigung Z-Achse (in °)"));
+                 "Luftfeuchte (in %rF),CO2-Konzentration (in %),Neigung X-Achse (in °),"
+                 "Neigung Y-Achse (in °),Neigung Z-Achse (in °),Magnetfeld (in A/m),Farbe (in HEX)"));
 }
 
 // Baut eine CSV-Zeile und schreibt sie auf die SD-Karte und in den seriellen Monitor
@@ -48,9 +49,11 @@ void messwerteSpeichern(float temperatur, float lux, float feuchtigkeit) {
   wertAnhaengen(zeile, temperatur);
   wertAnhaengen(zeile, lux);
   wertAnhaengen(zeile, feuchtigkeit);
+  strcat(zeile, ",");  // CO2: messen wir nicht, Spalte bleibt leer
   wertAnhaengen(zeile, neigungX());
   wertAnhaengen(zeile, neigungY());
   wertAnhaengen(zeile, neigungZ());
+  strcat(zeile, ",,");  // Magnetfeld und Farbe: messen wir nicht, Spalten bleiben leer
 
   Serial.println(zeile);
   File datei = SD.open(DATEINAME, FILE_WRITE);

@@ -77,12 +77,12 @@ erst die Verkabelung prüfen, dann am blauen Drehregler hinten den Kontrast eins
 
 ## Gespeicherte Daten (`MESSUNG.CSV`)
 
-Format nach Vorgabe, ohne die Spalten CO2, Magnetfeld und Farbe:
+Format nach Vorgabe. CO2, Magnetfeld und Farbe messen wir nicht, diese Spalten bleiben leer:
 
 ```
 "Robin, Felix, Julian"
-Zeitstempel,Zeit (in s),Temperatur (in °C),Lichtintensität (in Lux),Luftfeuchte (in %rF),Neigung X-Achse (in °),Neigung Y-Achse (in °),Neigung Z-Achse (in °)
-2026-12-07 14:30:05,12,22,300,45,12,-3,12
+Zeitstempel,Zeit (in s),Temperatur (in °C),Lichtintensität (in Lux),Luftfeuchte (in %rF),CO2-Konzentration (in %),Neigung X-Achse (in °),Neigung Y-Achse (in °),Neigung Z-Achse (in °),Magnetfeld (in A/m),Farbe (in HEX)
+2026-12-07 14:30:05,12,22,300,45,,12,-3,12,,
 ```
 
 Bei einem Neustart werden die neuen Zeilen hinten angehängt. Fällt ein Sensor aus, steht in seiner Spalte `FEHLER`.
