@@ -7,8 +7,12 @@
              Taster: ein Bein an D2, das andere an GND
   Einbau:    flach auf die Platte (Bauteile nach oben), festgeschraubt, X-Achse in Fahrtrichtung
 
-  Der Sensor misst, wie stark die Erdanziehung (1 g) an jeder seiner drei Achsen zieht.
-  Daraus werden drei Winkel berechnet:
+  So wird aus dem Messwert ein Winkel:
+    1. Rohwert -> Beschleunigung:  a = Rohwert / 21,33   (in g, 1 g = 9,81 m/s²)
+       21,33 Stufen pro g ist die Empfindlichkeit aus dem Datenblatt (Messbereich ±1,5 g, 6 Bit).
+    2. Beschleunigung -> Winkel (schiefe Ebene): Ist der Rover um den Winkel α geneigt, wirkt
+       auf die Achse der Anteil  a = g · sin(α)  der Erdbeschleunigung. Also:  α = arcsin(a / g)
+  Ergebnis:
     Neigung X:  + = bergauf (Front höher),  - = bergab
     Neigung Y:  + = nach rechts geneigt,    - = nach links geneigt
     Neigung Z:  Gesamtneigung, also wie weit der Rover insgesamt schräg steht (0° = gerade)
@@ -39,7 +43,10 @@ const bool Y_UMDREHEN = false;
 const unsigned long LAGE_INTERVALL_MS = 20;
 const int ANZAHL_MITTELWERT = 25;
 
-const byte MMA7660_ADRESSE = 0x4C;  // I2C-Adresse (Display und Uhr haben andere)
+const float STUFEN_PRO_G = 21.33;   // Empfindlichkeit laut Datenblatt: 21,33 Stufen = 1 g
+
+// I2C-Adresse laut Datenblatt, fest eingebaut (0x50 ist der Speicherchip auf dem Uhr-Modul)
+const byte MMA7660_ADRESSE = 0x4C;
 const int TASTER_PIN = 2;
 const unsigned long TASTER_HALTEN_MS = 2000;
 
@@ -47,7 +54,7 @@ bool lageVorhanden = false;   // Sensor beim Start gefunden?
 bool lageGueltig = false;     // gibt es gerade gültige Messwerte?
 int fehlversuche = 0;
 unsigned long letzteLageMessung = 0;
-long summeX = 0, summeY = 0, summeZ = 0;  // Summen für den Mittelwert
+long summeX = 0, summeY = 0;  // Summen für den Mittelwert
 int anzahl = 0;
 float rohX = 0, rohY = 0;     // Winkel ohne Kalibrierung
 float nullX = 0, nullY = 0;   // Nullpunkt aus der Kalibrierung
@@ -83,8 +90,8 @@ void neigungUpdate() {
   if (!lageVorhanden || millis() - letzteLageMessung < LAGE_INTERVALL_MS) return;
   letzteLageMessung = millis();
 
-  int x, y, z;
-  if (!mmaLesen(x, y, z)) {
+  int x, y;
+  if (!mmaLesen(x, y)) {
     fehlversuche++;
     if (fehlversuche >= 25) lageGueltig = false;  // eine halbe Sekunde nichts -> Fehler
     return;
@@ -94,27 +101,23 @@ void neigungUpdate() {
   // aufsummieren, bis ANZAHL_MITTELWERT Messungen zusammen sind
   summeX += x;
   summeY += y;
-  summeZ += z;
   anzahl++;
   if (anzahl < ANZAHL_MITTELWERT) return;
 
-  float mx = (float)summeX / anzahl;
-  float my = (float)summeY / anzahl;
-  float mz = (float)summeZ / anzahl;
+  // Mittelwert der Rohwerte, gleich umgerechnet in Beschleunigung (in g)
+  float ax = summeX / (anzahl * STUFEN_PRO_G);
+  float ay = summeY / (anzahl * STUFEN_PRO_G);
   summeX = 0;
   summeY = 0;
-  summeZ = 0;
   anzahl = 0;
 
   if (ACHSEN_TAUSCHEN) {
-    float tausch = mx;
-    mx = my;
-    my = tausch;
+    float tausch = ax;
+    ax = ay;
+    ay = tausch;
   }
-  // Winkel jeder Achse zur Waagerechten. Die beiden anderen Achsen zusammen ergeben
-  // nach Pythagoras die "waagerechte" Seite des Dreiecks.
-  rohX = degrees(atan2(mx, sqrt(my * my + mz * mz)));
-  rohY = degrees(atan2(my, sqrt(mx * mx + mz * mz)));
+  rohX = winkelAusBeschleunigung(ax);
+  rohY = winkelAusBeschleunigung(ay);
   if (X_UMDREHEN) rohX = -rohX;
   if (Y_UMDREHEN) rohY = -rohY;
   lageGueltig = true;
@@ -128,6 +131,13 @@ float neigungX() {
 // Rückgabe: Neigung Y in Grad (+ = rechts), oder NAN bei einem Fehler
 float neigungY() {
   return lageGueltig ? rohY - nullY : NAN;
+}
+
+// Schiefe Ebene: a = g · sin(Winkel)  ->  Winkel = arcsin(a / g). Weil a schon in g ist: arcsin(a)
+float winkelAusBeschleunigung(float a) {
+  if (a > 1) a = 1;    // mehr als 1 g kommt nur beim Ruckeln vor, arcsin geht nur bis 1
+  if (a < -1) a = -1;
+  return degrees(asin(a));
 }
 
 // Rückgabe: Gesamtneigung in Grad (0 = gerade), oder NAN bei einem Fehler
@@ -175,27 +185,25 @@ void mmaSchreiben(byte registerNr, byte wert) {
   Wire.endTransmission();
 }
 
-// Liest X, Y und Z. Rückgabe: true, wenn die Werte gültig sind
-bool mmaLesen(int& x, int& y, int& z) {
+// Liest X und Y (Z braucht man für die Winkel nicht). Rückgabe: true, wenn die Werte gültig sind
+bool mmaLesen(int& x, int& y) {
   Wire.beginTransmission(MMA7660_ADRESSE);
-  Wire.write((byte)0x00);  // ab Register 0 lesen: X, dann Y, dann Z
+  Wire.write((byte)0x00);  // ab Register 0 lesen: erst X, dann Y
   if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom((uint8_t)MMA7660_ADRESSE, (uint8_t)3) != 3) return false;
+  if (Wire.requestFrom((uint8_t)MMA7660_ADRESSE, (uint8_t)2) != 2) return false;
 
   byte rohwertX = Wire.read();
   byte rohwertY = Wire.read();
-  byte rohwertZ = Wire.read();
 
   // Bit 6 gesetzt = der Sensor schreibt gerade einen neuen Wert -> diese Messung verwerfen
-  if ((rohwertX | rohwertY | rohwertZ) & 0x40) return false;
+  if ((rohwertX | rohwertY) & 0x40) return false;
 
   x = mmaZahl(rohwertX);
   y = mmaZahl(rohwertY);
-  z = mmaZahl(rohwertZ);
   return true;
 }
 
-// Die unteren 6 Bit sind eine Zahl von -32 bis 31 (21 entspricht der Erdanziehung 1 g)
+// Die unteren 6 Bit sind eine Zahl von -32 bis 31 (STUFEN_PRO_G = 21,33 davon sind 1 g)
 int mmaZahl(byte rohwert) {
   int wert = rohwert & 0x3F;
   if (wert >= 32) wert -= 64;
